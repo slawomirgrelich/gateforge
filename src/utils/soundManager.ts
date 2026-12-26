@@ -1,3 +1,4 @@
+import { asset } from './asset';
 /**
  * Proceduralne SFX (Web Audio API) – krótkie, niskie, stłumione dźwięki oparte na
  * szumie (biały/różowy) przepuszczonym przez filtr dolnoprzepustowy. Bez pisków.
@@ -58,7 +59,7 @@ async function preloadFiles() {
   await Promise.all(names.map(async (n) => {
     for (const ext of EXTS) {
       try {
-        const r = await fetch(`/assets/sfx/${n}.${ext}`);
+        const r = await fetch(asset(`assets/sfx/${n}.${ext}`));
         const type = r.headers.get('content-type') ?? '';
         if (!r.ok || !(type.startsWith('audio') || type.includes('ogg') || type.includes('octet'))) continue;
         files.set(n, await ctx!.decodeAudioData(await r.arrayBuffer()));

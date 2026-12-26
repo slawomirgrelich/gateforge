@@ -1,3 +1,4 @@
+import { asset } from '../../utils/asset';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 type Status = 'loading' | 'ok' | 'missing';
@@ -23,7 +24,7 @@ export function useAsset(file: string): Status {
       };
       img.onload = () => done('ok');
       img.onerror = () => done('missing');
-      img.src = `/assets/${file}`;
+      img.src = asset(`assets/${file}`);
     }
     subs.add(setStatus);
     return () => { subs!.delete(setStatus); };
@@ -37,7 +38,7 @@ export function Asset({ file, fallback, className, style }: {
 }) {
   const status = useAsset(file);
   if (status === 'ok') {
-    return <img src={`/assets/${file}`} alt="" draggable={false} className={className} style={{ objectFit: 'contain', ...style }} />;
+    return <img src={asset(`assets/${file}`)} alt="" draggable={false} className={className} style={{ objectFit: 'contain', ...style }} />;
   }
   return <div className={className} style={style}>{fallback}</div>;
 }

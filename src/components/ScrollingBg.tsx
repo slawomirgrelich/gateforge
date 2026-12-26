@@ -1,3 +1,4 @@
+import { asset } from '../utils/asset';
 import { useAsset } from './art/GameArt';
 
 export const BG_FILES = { forest: 'bg-forest.jpg', ruins: 'bg-ruins.jpg', volcano: 'bg-volcano.jpg' } as const;
@@ -10,7 +11,7 @@ export const BG_FILES = { forest: 'bg-forest.jpg', ruins: 'bg-ruins.jpg', volcan
 export function ScrollingBg({ file }: { file: string }) {
   const status = useAsset(file);
   if (status !== 'ok') return null;
-  const url = `/assets/${file}`;
+  const url = asset(`assets/${file}`);
   return (
     <div className="absolute inset-0 overflow-hidden bg-black">
       <div className="absolute inset-x-0 top-0 bg-scroll-track" style={{ willChange: 'transform' }}>
