@@ -3,6 +3,7 @@ import { Castle, Ghost } from 'lucide-react';
 import { FORT_UPGRADES, PRESTIGE_MIN_WAVE, fortCost, soulsForWave } from '../game/meta';
 import type { GameState } from '../game/types';
 import { store, vibrate } from '../game/useGame';
+import { RpgButton } from './ui/RpgButton';
 import { playForgeSuccess, playGate } from '../utils/soundManager';
 
 export function Fortress({ s, onPrestige }: { s: GameState; onPrestige: (souls: number) => void }) {
@@ -44,13 +45,9 @@ export function Fortress({ s, onPrestige }: { s: GameState; onPrestige: (souls: 
             <span className="text-slate-400">Nagroda</span>
             <span className="num text-violet-300">+{can ? gain : 0} Dusz</span>
           </div>
-          <button
-            onClick={prestige}
-            disabled={!can}
-            className="btn-gold w-full min-h-14 px-2 font-display font-extrabold text-sm tracking-wider active:translate-y-0.5"
-          >
+          <RpgButton variant="crimson" onClick={prestige} disabled={!can} className="w-full min-h-14 px-2 text-sm tracking-wider">
             POWRÓT DO TWIERDZY (PRESTIŻ)
-          </button>
+          </RpgButton>
           {!can && <p className="text-center text-[11px] text-red-400">Dotrzyj do Fali {PRESTIGE_MIN_WAVE}.</p>}
         </div>
 
@@ -68,13 +65,9 @@ export function Fortress({ s, onPrestige }: { s: GameState; onPrestige: (souls: 
                 </div>
                 <div className="text-xs text-slate-400 leading-tight">{u.desc}</div>
               </div>
-              <button
-                disabled={!afford}
-                onClick={() => { if (store.buyFort(u.key, u.max)) { vibrate(20); playForgeSuccess(); } }}
-                className="btn-gold shrink-0 w-20 h-12 font-display font-extrabold text-sm active:translate-y-0.5 flex items-center justify-center gap-1"
-              >
+              <RpgButton disabled={!afford} onClick={() => { if (store.buyFort(u.key, u.max)) { vibrate(20); playForgeSuccess(); } }} className="shrink-0 w-20 h-12 text-sm">
                 {maxed ? 'MAX' : (<><Ghost size={14} /><span className="num">{cost}</span></>)}
-              </button>
+              </RpgButton>
             </motion.div>
           );
         })}

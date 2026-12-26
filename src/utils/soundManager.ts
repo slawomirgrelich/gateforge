@@ -1,4 +1,5 @@
 import { asset } from './asset';
+import { getSettings, subscribeSettings, updateSettings } from './settings';
 /**
  * Proceduralne SFX (Web Audio API) – krótkie, niskie, stłumione dźwięki oparte na
  * szumie (biały/różowy) przepuszczonym przez filtr dolnoprzepustowy. Bez pisków.
@@ -7,16 +8,14 @@ import { asset } from './asset';
  */
 type SfxName = 'hit' | 'crit' | 'charge' | 'gate' | 'coin' | 'anvil' | 'forgeSuccess' | 'forgeFail' | 'hurt';
 
-const MUTE_KEY = 'gateforge-muted';
+const MASTER_BASE = 0.6;
 const EXTS = ['mp3', 'ogg', 'wav'];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: { white: AudioBuffer; pink: AudioBuffer } | null = null;
-let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
 const files = new Map<SfxName, AudioBuffer | null>();
 const lastPlay = new Map<SfxName, number>();
-const listeners = new Set<() => void>();
 
 function makeNoise(c: AudioContext) {
   const len = c.sampleRate * 2;
@@ -46,7 +45,7 @@ function getCtx(): AudioContext | null {
     const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     ctx = new C();
     master = ctx.createGain();
-    master.gain.value = 0.6;
+    master.gain.value = MASTER_BASE * getSettings().volume;
     master.connect(ctx.destination);
     noiseBuf = makeNoise(ctx);
     void preloadFiles();
@@ -86,16 +85,18 @@ export function initSound() {
   window.addEventListener('keydown', unlock, true);
 }
 
-export const isMuted = () => muted;
-export function setMuted(m: boolean) {
-  muted = m;
-  try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* brak miejsca */ }
-  listeners.forEach((l) => l());
+export const isMuted = () => getSettings().muted;
+export const setMuted = (m: boolean) => updateSettings({ muted: m });
+export const subscribeMute = subscribeSettings;
+/** Głośność SFX 0..1 (master gain). */
+export function setVolume(v: number) {
+  const vol = Math.min(1, Math.max(0, v));
+  updateSettings({ volume: vol });
+  if (master) master.gain.value = MASTER_BASE * vol;
 }
-export const subscribeMute = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 function ready(name: SfxName, minGapMs = 0): AudioContext | null {
-  if (muted) return null;
+  if (getSettings().muted || getSettings().volume <= 0) return null;
   const c = getCtx();
   if (!c || c.state !== 'running') return null;
   const now = performance.now();

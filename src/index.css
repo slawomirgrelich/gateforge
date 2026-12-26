@@ -156,3 +156,28 @@ body {
 
 .overflow-y-auto { scrollbar-width: none; }
 .overflow-y-auto::-webkit-scrollbar { display: none; }
+
+/* ---------- RpgButton ---------- */
+.rpg-sheen {
+  left: -50%;
+  background: linear-gradient(105deg, transparent, rgba(255,255,255,.55), transparent);
+  transform: skewX(-20deg);
+  animation: rpg-sheen 4s ease-in-out infinite;
+}
+@keyframes rpg-sheen { 0%, 70% { left: -50%; } 100% { left: 130%; } }
+.rpg-flash { animation: rpg-flash .25s ease-out forwards; }
+@keyframes rpg-flash { from { opacity: .75; } to { opacity: 0; } }
+
+/* aktywna zakładka nawigacji */
+.nav-active { position: relative; }
+.nav-active::before {
+  content: ''; position: absolute; top: 0; left: 15%; right: 15%; height: 2px;
+  background: linear-gradient(90deg, transparent, #fcd34d, transparent); box-shadow: 0 0 10px 2px #f59e0b;
+}
+.nav-active::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 70% 80% at 50% 100%, rgba(245,158,11,.35), transparent 70%);
+}
+
+.counter-ring { animation-name: counter-ring; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes counter-ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: var(--circ); } }

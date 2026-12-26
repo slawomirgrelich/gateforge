@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
+import { useSettings } from '../utils/settings';
 import { useEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { BIOMES } from '../game/data';
 import { maxHpOf } from '../game/store';
@@ -102,6 +103,7 @@ export function Scene({ s, floats, hits, crit, gate, source, enemyHits, spawns, 
   const charging = s.chargeLeft > 0;
   const maxHp = maxHpOf(s);
   const squadPct = Math.max(0, Math.min(100, (s.squadHp / maxHp) * 100));
+  const { fx, damageNumbers } = useSettings();
   const recoil = useAnimationControls();
   const lunge = useAnimationControls();
   const hero = useAnimationControls();
@@ -121,7 +123,7 @@ export function Scene({ s, floats, hits, crit, gate, source, enemyHits, spawns, 
     lastGateN.current = gate.n;
     setToast({ n: gate.n, text: gate.text });
     window.setTimeout(() => setToast(null), 1200);
-    zoom.start({ scale: [1, 1.15, 1], filter: ['brightness(2)', 'brightness(1)'], transition: { duration: 0.35 } });
+    if (fx) zoom.start({ scale: [1, 1.15, 1], filter: ['brightness(2)', 'brightness(1)'], transition: { duration: 0.35 } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gate.n]);
 
@@ -137,10 +139,10 @@ export function Scene({ s, floats, hits, crit, gate, source, enemyHits, spawns, 
     const k = s.enemy.boss ? 1 : 0.7;
     recoil.start({
       y: [0, -14 * k, 0], x: [0, (crit ? 10 : 5) * k, 0], scale: [1, crit ? 1.12 : 1.05, 1],
-      filter: ['brightness(2.2)', 'brightness(2.2)', 'brightness(1)'],
+      ...(fx ? { filter: ['brightness(2.2)', 'brightness(2.2)', 'brightness(1)'] } : {}),
       transition: { duration: 0.25, times: [0, 0.24, 1] },
     });
-    if (crit) {
+    if (crit && fx) {
       shake.start({ x: [0, -4, 4, -3, 3, 0], y: [0, 3, -3, 2, 0], transition: { duration: 0.28 } });
     }
     if (source === 'auto') {
@@ -154,8 +156,8 @@ export function Scene({ s, floats, hits, crit, gate, source, enemyHits, spawns, 
     if (enemyHits === lastEnemyHits.current) return;
     lastEnemyHits.current = enemyHits;
     lunge.start({ y: [0, 56, 0], scale: [1, 1.22, 1], transition: { duration: 0.32, times: [0, 0.35, 1] } });
-    hero.start({ x: [0, -12, 12, -8, 8, 0], filter: ['brightness(2) sepia(1) hue-rotate(-50deg) saturate(4)', 'brightness(1)'], transition: { duration: 0.4 } });
-    setHurtFlash((n) => n + 1);
+    hero.start({ x: [0, -12, 12, -8, 8, 0], ...(fx ? { filter: ['brightness(2) sepia(1) hue-rotate(-50deg) saturate(4)', 'brightness(1)'] } : {}), transition: { duration: 0.4 } });
+    if (fx) setHurtFlash((n) => n + 1);
     vibrate(s.enemy.boss ? [40, 30, 40] : 25);
     playHurt();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,8 +169,8 @@ export function Scene({ s, floats, hits, crit, gate, source, enemyHits, spawns, 
     if (store.tap()) vibrate(8);
   };
 
-  const enemyFloats = floats.filter((f) => f.kind !== 'hurt');
-  const hurtFloats = floats.filter((f) => f.kind === 'hurt');
+  const enemyFloats = damageNumbers ? floats.filter((f) => f.kind !== 'hurt') : [];
+  const hurtFloats = damageNumbers ? floats.filter((f) => f.kind === 'hurt') : [];
   const hpLow = squadPct < 30;
 
   return (
@@ -195,7 +197,7 @@ export function Scene({ s, floats, hits, crit, gate, source, enemyHits, spawns, 
         {/* winieta + color grading */}
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(ellipse 75% 65% at 50% 52%, transparent 40%, rgba(0,0,0,.55) 78%, rgba(0,0,0,.9) 100%)' }} />
         <div className="absolute inset-0 pointer-events-none mix-blend-soft-light" style={{ background: `linear-gradient(180deg, ${biome.accent}22, transparent 40%, ${biome.accent}33)` }} />
-        {charging && <div className="absolute inset-0 pointer-events-none fire-edge" />}
+        {charging && fx && <div className="absolute inset-0 pointer-events-none fire-edge" />}
         {hurtFlash > 0 && (
           <motion.div
             key={hurtFlash}

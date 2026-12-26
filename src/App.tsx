@@ -7,7 +7,11 @@ import { ModalHost } from './components/ModalHost';
 import { Shop } from './components/Shop';
 import { GateOverlay, SkillOrb } from './components/GatePanel';
 import { ResourceBar } from './components/ResourceBar';
+import { SettingsModal } from './components/SettingsModal';
+import { getSettings } from './utils/settings';
 import { Scene } from './components/Scene';
+import { CounterOverlay } from './components/CounterOverlay';
+import { ChestButton, ChestModal } from './components/EquipUI';
 import { useGame, useGameLoop } from './game/useGame';
 
 type Tab = 'expedition' | 'forge' | 'fortress' | 'shop';
@@ -25,6 +29,8 @@ export default function App() {
   const s = store.s;
   const [tab, setTab] = useState<Tab>('expedition');
   const shake = useAnimationControls();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chestOpen, setChestOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const lastRetreat = useRef(store.retreat.n);
   useEffect(() => {
@@ -36,6 +42,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [store.retreat.n, store.retreat.wave, store]);
   const doShake = (strong = false) => {
+    if (!getSettings().fx) return;
     const a = strong ? 2.2 : 1;
     shake.start({
       x: [0, -14 * a, 14 * a, -10 * a, 10 * a, -5 * a, 5 * a, 0],
@@ -44,6 +51,12 @@ export default function App() {
     });
   };
 
+  const lastCounter = useRef(store.counterHits);
+  useEffect(() => {
+    if (store.counterHits === lastCounter.current) return;
+    lastCounter.current = store.counterHits;
+    doShake(false);
+  });
   return (
     <div className="relative mx-auto h-[100dvh] max-w-md overflow-hidden border-x border-graphite-700 bg-graphite-950">
       <motion.main
@@ -53,7 +66,9 @@ export default function App() {
         {tab === 'expedition' ? (
           <>
             <Scene s={s} floats={store.floatTexts} hits={store.hits} crit={store.lastCrit} gate={store.lastGate} source={store.lastSource} enemyHits={store.enemyHits} spawns={store.spawns} windup={store.windup} />
-            <ResourceBar s={s} />
+            <ResourceBar s={s} onSettings={() => setSettingsOpen(true)} />
+            <CounterOverlay />
+            <ChestButton s={s} onOpen={() => setChestOpen(true)} />
             <SkillOrb s={s} />
             <GateOverlay s={s} />
           </>
@@ -66,6 +81,8 @@ export default function App() {
         )}
       </motion.main>
       <ModalHost />
+      <ChestModal s={s} open={chestOpen} onClose={() => setChestOpen(false)} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <AnimatePresence>
         {notice && (
           <motion.div
@@ -85,10 +102,10 @@ export default function App() {
             key={id}
             onClick={() => setTab(id)}
             className={`flex flex-col items-center justify-center gap-0.5 py-2 font-display text-sm active:translate-y-0.5 ${
-              tab === id ? 'text-gold-300 border-t-2 border-gold-500 bg-black/40' : 'text-slate-400 border-t-2 border-transparent'
+              tab === id ? 'nav-active text-gold-300 bg-black/40' : 'text-slate-400'
             }`}
           >
-            <Icon size={20} />
+            <Icon size={20} className={`transition-transform ${tab === id ? 'scale-125 drop-shadow-[0_0_6px_#f59e0b]' : ''}`} />
             {label}
           </button>
         ))}

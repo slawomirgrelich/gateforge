@@ -6,7 +6,11 @@ import { playCoin, playHit, playCrit } from '../utils/soundManager';
 import { AD_COOLDOWN_MS, GOLD_BOOST_MS, type AdId } from '../utils/ads';
 import { PRODUCTS, type ProductId } from '../utils/payments';
 import { PRESTIGE_MIN_WAVE, fortCost, REROLL_COST, TAP_HINT_LIMIT, bonusOf, rollBonus, soulsForWave } from './meta';
-import type { Enemy, FortKey, FloatText, GameState, Gate } from './types';
+import {
+  COUNTER_DMG_PCT, COUNTER_MAX_MS, COUNTER_MIN_MS, COUNTER_PENALTY, COUNTER_STUN_MS, COUNTER_WINDOW_MS,
+  equipStats, hasRelic, rollItem, rollRelicOffer, SLOTS,
+} from './roguelite';
+import type { Enemy, FortKey, FloatText, GameState, Gate, Item, RelicId } from './types';
 
 export const SAVE_KEY = 'gateforge-save-v1';
 
@@ -15,7 +19,7 @@ export const swordAtkBonus = (level: number) => 1 + level * 0.25;
 /** Maksymalne HP/morale oddziału zależy od liczby rycerzy. */
 export const squadMaxHp = (knights: number, moraleLvl = 0) =>
   Math.round((100 + Math.max(0, knights) * 15) * (1 + 0.2 * moraleLvl));
-export const maxHpOf = (s: GameState) => squadMaxHp(s.knights, s.fort.morale);
+export const maxHpOf = (s: GameState) => Math.round(squadMaxHp(s.knights, s.fort.morale) * (1 + equipStats(s).hp));
 
 /** Szansa sukcesu ulepszenia z poziomu `level` na `level + 1`. */
 export function forgeChance(level: number, smithLvl = 0): number {
@@ -39,7 +43,8 @@ export function shopGoldMult(s: GameState, now = Date.now()): number {
 }
 
 export function squadDamage(s: GameState): number {
-  const base = s.knights * 3 * swordAtkBonus(s.swordLevel) * BIOMES[s.biome].atk * (1 + 0.25 * s.fort.blood);
+  const base = s.knights * 3 * swordAtkBonus(s.swordLevel) * BIOMES[s.biome].atk * (1 + 0.25 * s.fort.blood)
+    * (1 + equipStats(s).atk) * (hasRelic(s, 'blood_pact') ? 1.8 : 1);
   return base * (s.chargeLeft > 0 ? SKILL_MULT : 1);
 }
 
@@ -47,13 +52,13 @@ export function squadDamage(s: GameState): number {
 export function enemyDamage(s: GameState): number {
   const b = BIOMES[s.biome];
   const base = (3 + s.wave * 2) * (1 + (b.enemyHp - 1) * 0.5);
-  return Math.max(1, Math.round(base * (s.enemy.boss ? 2 : 1)));
+  return Math.max(1, Math.round(base * (s.enemy.boss ? 2 : 1) * (hasRelic(s, 'blood_pact') ? 1.5 : 1)));
 }
 
-function spawnEnemy(s: Pick<GameState, 'biome' | 'wave'>, boss: boolean): Enemy {
+function spawnEnemy(s: Pick<GameState, 'biome' | 'wave'> & { relics?: RelicId[] }, boss: boolean): Enemy {
   const b = BIOMES[s.biome];
   const base = 30 * Math.pow(1.22, s.wave - 1) * b.enemyHp;
-  const maxHp = Math.round(base * (boss ? 6 : 1));
+  const maxHp = Math.round(base * (boss ? 6 : 1) * (s.relics?.includes('gold_curse') ? 1.5 : 1));
   const name = boss ? b.boss : b.enemies[Math.floor(Math.random() * b.enemies.length)];
   return { name, hp: maxHp, maxHp, boss };
 }
@@ -73,32 +78,80 @@ export function initialState(): GameState {
     swordLevel: 0, gateTimer: GATE_INTERVAL_MS, gates: rollGates(),
     skillCooldown: 0, chargeLeft: 0, squadHp: squadMaxHp(5), gatesOpen: false,
     souls: 0, fort: { blood: 0, vault: 0, smith: 0, morale: 0 }, bonuses: [null, null], taps: 0, owned: [], adReadyAt: {}, goldBoostUntil: 0,
+    relics: [], relicOffer: null, equipment: { helm: null, armor: null, ring: null }, chests: 0, pendingItem: null,
   };
+}
+
+const NUM_FIELDS: [keyof GameState, number, number][] = [
+  ['gold', 0, 1e15], ['upgraders', 0, 1e9], ['scrolls', 0, 1e9], ['knights', 1, 1e9], ['wave', 1, 1e6],
+  ['kills', 0, 1e9], ['swordLevel', 0, MAX_SWORD], ['souls', 0, 1e9], ['taps', 0, 1e9],
+];
+
+/** Walidacja zapisu z importu: zły typ/zakres → null (stan gry zostaje nietknięty). */
+export function parseSave(code: string): GameState | null {
+  try {
+    const bin = atob(code.trim());
+    const json = decodeURIComponent(Array.from(bin, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    const raw = JSON.parse(json) as Record<string, unknown>;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    for (const [k, lo, hi] of NUM_FIELDS) {
+      const v = raw[k];
+      if (v === undefined) continue;
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) return null;
+    }
+    if (typeof raw.swordLevel !== 'number' || typeof raw.wave !== 'number') return null;
+    if (raw.biome !== undefined && !(typeof raw.biome === 'string' && raw.biome in BIOMES)) return null;
+    const e = raw.enemy as Record<string, unknown> | undefined;
+    if (e !== undefined && !(e && typeof e.hp === 'number' && typeof e.maxHp === 'number' && typeof e.name === 'string' && typeof e.boss === 'boolean' && e.maxHp > 0)) return null;
+    if (raw.owned !== undefined && !(Array.isArray(raw.owned) && raw.owned.every((x) => typeof x === 'string'))) return null;
+    return sanitizeState(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function encodeSave(s: GameState): string {
+  const bytes = encodeURIComponent(JSON.stringify(s)).replace(/%([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  return btoa(bytes);
 }
 
 export function loadState(): GameState {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) {
-      // stare zapisy nie mają nowych pól – domyślne wartości z initialState()
-      const s: GameState = { ...initialState(), ...JSON.parse(raw) };
-      s.fort = { ...initialState().fort, ...(s.fort ?? {}) };
-      if (!Array.isArray(s.owned)) s.owned = [];
-      if (!s.adReadyAt || typeof s.adReadyAt !== 'object') s.adReadyAt = {};
-      if (!Number.isFinite(s.goldBoostUntil)) s.goldBoostUntil = 0;
-      if (!Array.isArray(s.bonuses) || s.bonuses.length !== 2) s.bonuses = [null, null];
-      const max = maxHpOf(s);
-      if (!Number.isFinite(s.squadHp) || s.squadHp <= 0 || s.squadHp > max) s.squadHp = max;
-      if (typeof s.gatesOpen !== 'boolean') s.gatesOpen = false;
-      if (s.gatesOpen) s.gateTimer = GATE_INTERVAL_MS;
-      return s;
-    }
+    if (raw) return sanitizeState(JSON.parse(raw));
   } catch {
     /* uszkodzony zapis – start od zera */
   }
   return initialState();
 }
 
+function sanitizeState(parsed: unknown): GameState {
+  // stare zapisy nie mają nowych pól – domyślne wartości z initialState()
+  const s: GameState = { ...initialState(), ...(parsed as object) };
+  s.fort = { ...initialState().fort, ...(s.fort ?? {}) };
+  if (!Array.isArray(s.owned)) s.owned = [];
+  if (!s.adReadyAt || typeof s.adReadyAt !== 'object') s.adReadyAt = {};
+  if (!Number.isFinite(s.goldBoostUntil)) s.goldBoostUntil = 0;
+  if (!Array.isArray(s.bonuses) || s.bonuses.length !== 2) s.bonuses = [null, null];
+  const validRelics: RelicId[] = ['blood_pact', 'vampire', 'double', 'gold_curse'];
+  s.relics = Array.isArray(s.relics) ? validRelics.filter((r) => s.relics.includes(r)) : [];
+  if (!validRelics.includes(s.relicOffer as RelicId) || s.relics.includes(s.relicOffer as RelicId)) s.relicOffer = null;
+  const okItem = (it: unknown): it is Item => {
+    const i = it as Item | null;
+    return !!i && SLOTS.includes(i.slot) && ['gray', 'blue', 'purple', 'gold'].includes(i.rarity) && Number.isFinite(i.roll) && i.roll > 0 && i.roll < 2;
+  };
+  const eq = (s.equipment ?? {}) as Partial<Record<string, unknown>>;
+  s.equipment = { helm: null, armor: null, ring: null };
+  for (const k of SLOTS) { const it = eq[k]; s.equipment[k] = okItem(it) && it.slot === k ? it : null; }
+  if (!Number.isFinite(s.chests) || s.chests < 0) s.chests = 0;
+  s.chests = Math.floor(s.chests);
+  if (!okItem(s.pendingItem)) s.pendingItem = null;
+  const max = maxHpOf(s);
+  if (!Number.isFinite(s.squadHp) || s.squadHp <= 0 || s.squadHp > max) s.squadHp = max;
+  if (typeof s.gatesOpen !== 'boolean') s.gatesOpen = false;
+  if (s.gatesOpen) s.gateTimer = GATE_INTERVAL_MS;
+  return s;
+}
 type Listener = () => void;
 
 export class GameStore {
@@ -118,6 +171,12 @@ export class GameStore {
   spawns = 0;
   lastGate: { n: number; text: string } = { n: 0, text: '' };
   retreat: { n: number; wave: number } = { n: 0, wave: 1 };
+  /** Kontra na bossie (stan tylko w pamięci): idle → charging (okno reakcji) → idle/stunned. */
+  counter: { phase: 'idle' | 'charging' | 'stunned'; left: number } = { phase: 'idle', left: 0 };
+  private counterIn = 0;
+  /** Liczniki zdarzeń kontry do efektów wizualnych. */
+  counterHits = 0;
+  counterMisses = 0;
 
   subscribe = (l: Listener) => {
     this.listeners.add(l);
@@ -129,12 +188,26 @@ export class GameStore {
   /** Wróg szykuje cios (ostatnie WINDUP_MS przed uderzeniem) – tylko do efektów. */
   get windup() {
     const s = this.state;
-    return !s.gatesOpen && this.enemyTimer >= (s.enemy.boss ? BOSS_ATTACK_MS : ENEMY_ATTACK_MS) - WINDUP_MS;
+    return !s.gatesOpen && this.counter.phase === 'idle' && this.enemyTimer >= (s.enemy.boss ? BOSS_ATTACK_MS : ENEMY_ATTACK_MS) - WINDUP_MS;
   }
 
   private emit() {
     this.version++;
     this.listeners.forEach((l) => l());
+  }
+
+  /** Podmienia stan w pamięci (import/reset) i zapisuje – auto-save nie nadpisze go starym stanem. */
+  replaceState(next: GameState) {
+    this.state = next;
+    this.floats = [];
+    this.attackTimer = 0;
+    this.enemyTimer = 0;
+    this.save();
+    this.emit();
+  }
+
+  resetGame() {
+    this.replaceState(initialState());
   }
 
   save() {
@@ -159,6 +232,13 @@ export class GameStore {
     this.attackTimer = 0;
     this.enemyTimer = 0;
     this.spawns++;
+    s.relicOffer = rollRelicOffer(s.relics);
+    this.resetCounter();
+  }
+
+  private resetCounter() {
+    this.counter = { phase: 'idle', left: 0 };
+    this.counterIn = COUNTER_MIN_MS + Math.random() * (COUNTER_MAX_MS - COUNTER_MIN_MS);
   }
 
   tick() {
@@ -180,20 +260,78 @@ export class GameStore {
       this.strike(1, 'auto');
     }
 
-    if (!s.gatesOpen) {
-      this.enemyTimer += TICK_MS;
-      if (this.enemyTimer >= (s.enemy.boss ? BOSS_ATTACK_MS : ENEMY_ATTACK_MS)) {
+    if (!s.gatesOpen) this.tickEnemy();
+    this.emit();
+  }
+
+  /**
+   * Atak wroga. Boss dodatkowo co 6–8 s ładuje cios (okno kontry); ładowanie zastępuje zwykły cykl ataku
+   * (enemyTimer jest zerowany i zamrożony), więc nigdy nie ma dwóch ciosów naraz.
+   */
+  private tickEnemy() {
+    const s = this.state;
+    const c = this.counter;
+    if (s.enemy.boss) {
+      if (c.phase === 'stunned') {
+        c.left -= TICK_MS;
+        if (c.left <= 0) { this.resetCounter(); this.enemyTimer = 0; }
+        return;
+      }
+      if (c.phase === 'charging') {
+        c.left -= TICK_MS;
+        if (c.left <= 0) this.counterFail();
+        return;
+      }
+      this.counterIn -= TICK_MS;
+      if (this.counterIn <= 0) {
+        this.counter = { phase: 'charging', left: COUNTER_WINDOW_MS };
         this.enemyTimer = 0;
-        this.enemyStrike();
+        return;
       }
     }
+    this.enemyTimer += TICK_MS;
+    if (this.enemyTimer >= (s.enemy.boss ? BOSS_ATTACK_MS : ENEMY_ATTACK_MS)) {
+      this.enemyTimer = 0;
+      this.enemyStrike();
+    }
+  }
+
+  /** Kontra: trafiona w oknie = ogłuszenie 2.5 s + krytyk 15% maks. HP bossa, bez strat morale. */
+  counterAttack(): boolean {
+    const s = this.state;
+    if (this.counter.phase !== 'charging' || s.gatesOpen || !s.enemy.boss) return false;
+    this.counter = { phase: 'stunned', left: COUNTER_STUN_MS };
+    this.enemyTimer = 0;
+    const dmg = Math.max(1, Math.round(s.enemy.maxHp * COUNTER_DMG_PCT));
+    s.enemy.hp -= dmg;
+    this.hits++;
+    this.counterHits++;
+    this.lastSource = 'tap';
+    this.lastCrit = true;
+    this.addFloat(`-${dmg}`, 'crit');
+    playCrit();
+    if (s.enemy.hp <= 0) this.onKill();
     this.emit();
+    return true;
+  }
+
+  /** Spóźniona kontra: boss zabiera 30% rycerzy (min. 1, zostaje ≥1). */
+  private counterFail() {
+    const s = this.state;
+    const lost = Math.min(s.knights - 1, Math.max(1, Math.round(s.knights * COUNTER_PENALTY)));
+    if (lost > 0) s.knights -= lost;
+    s.squadHp = Math.min(s.squadHp, maxHpOf(s));
+    this.counterMisses++;
+    this.enemyHits++;
+    this.addFloat(`-${Math.max(0, lost)} RYCERZY`, 'hurt');
+    this.resetCounter();
+    this.enemyTimer = 0;
   }
 
   /** Cios oddziału (auto) lub ręczne cięcie (tap). */
   private strike(mult: number, source: 'auto' | 'tap') {
     const s = this.state;
-    const crit = Math.random() < (source === 'tap' ? 0.2 : 0.15) + bonusOf(s, 'crit');
+    const crit = Math.random() < (source === 'tap' ? 0.2 : 0.15) + bonusOf(s, 'crit') + equipStats(s).crit;
     const bossMult = s.enemy.boss ? 1 + bonusOf(s, 'boss') : 1;
     const dmg = Math.max(1, Math.round(squadDamage(s) * mult * bossMult * (crit ? 1.5 : 1)));
     s.enemy.hp -= dmg;
@@ -213,6 +351,8 @@ export class GameStore {
     this.lastTap = now;
     if (s.taps < TAP_HINT_LIMIT) s.taps++;
     this.strike(TAP_DAMAGE, 'tap');
+    // Podwójne Cięcie: 25% szans na drugi atak (jeśli wróg przeżył)
+    if (hasRelic(s, 'double') && Math.random() < 0.25 && !s.gatesOpen) this.strike(TAP_DAMAGE, 'tap');
     this.emit();
     return true;
   }
@@ -241,7 +381,7 @@ export class GameStore {
   private onKill() {
     const s = this.state;
     const b = BIOMES[s.biome];
-    const gold = Math.round((8 + s.wave * 3) * b.gold * (s.enemy.boss ? 5 : 1) * (1 + 0.3 * s.fort.vault) * (1 + bonusOf(s, 'gold')) * shopGoldMult(s));
+    const gold = Math.round((8 + s.wave * 3) * b.gold * (s.enemy.boss ? 5 : 1) * (1 + 0.3 * s.fort.vault) * (1 + bonusOf(s, 'gold')) * shopGoldMult(s) * (hasRelic(s, 'gold_curse') ? 2 : 1));
     s.gold += gold;
     this.addFloat(`+${gold}`, 'gold');
     playCoin();
@@ -252,6 +392,8 @@ export class GameStore {
     } else if (Math.random() < 0.12) {
       s.upgraders += 1;
     }
+    if (s.enemy.boss) s.chests++;
+    if (hasRelic(s, 'vampire')) s.knights += 2;
     s.kills++;
     if (s.kills >= KILLS_PER_WAVE) { s.kills = 0; s.wave++; }
     s.squadHp = Math.min(maxHpOf(s), s.squadHp + maxHpOf(s) * 0.3);
@@ -275,6 +417,54 @@ export class GameStore {
     if (gate.boss) s.enemy.maxHp = s.enemy.hp = Math.round(s.enemy.maxHp * (gate.knights ? 1.3 : 1));
     this.emit();
     this.save();
+  }
+
+  /** Wybór reliktu zamiast zwykłej bramy – nadal prowadzi do następnego wroga. */
+  chooseRelic(): boolean {
+    const s = this.state;
+    if (!s.gatesOpen || !s.relicOffer) return false;
+    s.relics = [...s.relics, s.relicOffer];
+    s.relicOffer = null;
+    this.lastGate = { n: this.lastGate.n + 1, text: 'RELIKT!' };
+    this.nextEnemy(false);
+    this.emit();
+    this.save();
+    return true;
+  }
+
+  /** Otwiera Skrzynię Łupów: losuje przedmiot do rozstrzygnięcia (zapisany w stanie – nie ginie przy odświeżeniu). */
+  openChest(): Item | null {
+    const s = this.state;
+    if (!s.pendingItem && s.chests > 0) {
+      s.chests--;
+      s.pendingItem = rollItem();
+      this.save();
+      this.emit();
+    }
+    return s.pendingItem;
+  }
+
+  equipPending(): boolean {
+    const s = this.state;
+    const it = s.pendingItem;
+    if (!it) return false;
+    const before = maxHpOf(s);
+    s.equipment = { ...s.equipment, [it.slot]: it };
+    s.pendingItem = null;
+    s.squadHp = Math.min(maxHpOf(s), s.squadHp + Math.max(0, maxHpOf(s) - before));
+    this.emit();
+    this.save();
+    return true;
+  }
+
+  salvagePending(): boolean {
+    const s = this.state;
+    if (!s.pendingItem) return false;
+    s.pendingItem = null;
+    s.upgraders += 1;
+    this.emit();
+    this.save();
+    return true;
   }
 
   useSkill() {
@@ -332,6 +522,7 @@ export class GameStore {
     const fresh = initialState();
     s.wave = 1; s.kills = 0; s.gold = 0; s.knights = fresh.knights; s.biome = 'forest';
     s.bossChest = 0; s.skillCooldown = 0; s.chargeLeft = 0;
+    s.relics = []; s.relicOffer = null;
     s.squadHp = maxHpOf(s);
     this.nextEnemy(false);
     this.emit();

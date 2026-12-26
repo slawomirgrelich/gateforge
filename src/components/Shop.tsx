@@ -5,6 +5,7 @@ import { PRODUCTS, purchaseProduct } from '../utils/payments';
 import type { GameState } from '../game/types';
 import { store, vibrate } from '../game/useGame';
 import { playForgeSuccess } from '../utils/soundManager';
+import { RpgButton } from './ui/RpgButton';
 import { claimAd } from './ModalHost';
 
 export const fmtTime = (ms: number) => {
@@ -52,13 +53,9 @@ export function Shop({ s }: { s: GameState }) {
                 <div className="font-display font-extrabold text-gold-300 text-sm leading-tight">{a.name}</div>
                 <div className="text-xs text-slate-400">{a.desc}</div>
               </div>
-              <button
-                disabled={left > 0}
-                onClick={() => claimAd(a.id)}
-                className="btn-gold shrink-0 w-24 h-11 font-display font-extrabold text-xs active:translate-y-0.5"
-              >
+              <RpgButton disabled={left > 0} onClick={() => claimAd(a.id)} className="shrink-0 w-24 h-11 text-xs">
                 {left > 0 ? <span className="num">{fmtTime(left)}</span> : noAds ? 'ODBIERZ' : '▶ OBEJRZYJ'}
-              </button>
+              </RpgButton>
             </div>
           );
         })}
@@ -78,13 +75,9 @@ export function Shop({ s }: { s: GameState }) {
               <ul className="text-xs text-slate-300 mt-1 mb-2 space-y-0.5">
                 {p.lines.map((l) => <li key={l}>• {l}</li>)}
               </ul>
-              <button
-                disabled={owned}
-                onClick={() => buy(p.id)}
-                className="btn-gold w-full h-11 font-display font-extrabold tracking-wider active:translate-y-0.5 flex items-center justify-center gap-2"
-              >
+              <RpgButton disabled={owned} onClick={() => buy(p.id)} className="w-full h-11 tracking-wider">
                 {owned ? (<><Check size={16} /> POSIADANE</>) : <span className="num">{p.price}{p.oneTime ? '' : ''}</span>}
-              </button>
+              </RpgButton>
             </div>
           );
         })}

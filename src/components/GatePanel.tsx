@@ -5,6 +5,8 @@ import { BIOMES, GATE_INTERVAL_MS, SKILL_COOLDOWN_MS, SKILL_DURATION_MS } from '
 import { store, vibrate } from '../game/useGame';
 import type { BiomeId, Gate, GameState } from '../game/types';
 import { playCharge, playGate } from '../utils/soundManager';
+import { RELICS } from '../game/roguelite';
+import type { RelicId } from '../game/types';
 
 const GLOW: Record<BiomeId, string> = { forest: '#34d399', ruins: '#a78bfa', volcano: '#ff7a1a' };
 
@@ -62,6 +64,31 @@ function GateCard({ gate, index }: { gate: Gate; index: number }) {
   );
 }
 
+function RelicCard({ id, index }: { id: RelicId; index: number }) {
+  const r = RELICS[id];
+  return (
+    <motion.button
+      onClick={() => { vibrate(40); playGate(); store.chooseRelic(); }}
+      initial={{ y: 260, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 180, damping: 20, delay: 0.08 * index }}
+      whileTap={{ scale: 0.95, y: 3 }}
+      className="panel-obsidian flex-1 min-w-0 rounded-xl flex flex-col items-center justify-between overflow-hidden text-center"
+      style={{ borderColor: '#c084fc', boxShadow: 'inset 0 0 0 2px #07070a, inset 0 0 0 3px #c084fc88, inset 0 8px 16px #000c, 0 6px 0 #000, 0 0 22px #c084fc88' }}
+    >
+      <div className="pt-3 flex flex-col items-center">
+        <motion.div className="grid h-[72px] w-14 place-items-center rounded-full border-2 border-purple-300 text-3xl" style={{ background: 'radial-gradient(circle,#4c1d95,#000)' }} animate={{ boxShadow: ['0 0 10px #c084fc', '0 0 26px #c084fc', '0 0 10px #c084fc'] }} transition={{ repeat: Infinity, duration: 1.4 }}>{r.icon}</motion.div>
+      </div>
+      <div className="px-1.5 flex flex-col gap-1">
+        <span className="font-display text-sm font-black leading-tight text-purple-200" style={{ textShadow: '0 2px 2px #000' }}>{r.name}</span>
+        <span className="text-[11px] font-bold leading-tight text-green-300">{r.pros}</span>
+        <span className="text-[11px] font-bold leading-tight text-red-300">{r.cons}</span>
+      </div>
+      <div className="w-full py-1.5 font-display text-xs font-black tracking-widest uppercase text-black bg-purple-300" style={{ borderTop: '2px solid #0008' }}>RELIKT</div>
+    </motion.button>
+  );
+}
+
 /** Dramatyczny overlay wyboru bramy — dopiero po pokonaniu wroga. */
 export function GateOverlay({ s }: { s: GameState }) {
   const pct = Math.max(0, Math.min(100, (s.gateTimer / GATE_INTERVAL_MS) * 100));
@@ -84,8 +111,9 @@ export function GateOverlay({ s }: { s: GameState }) {
           >
             WYBIERZ BRAMĘ
           </motion.h2>
-          <div className="flex gap-3 h-[250px]">
-            {s.gates.map((g, i) => <GateCard key={g.id} gate={g} index={i} />)}
+          <div className="flex gap-2 h-[250px]">
+            {(s.relicOffer ? s.gates.slice(0, 1) : s.gates).map((g, i) => <GateCard key={g.id} gate={g} index={i} />)}
+            {s.relicOffer && <RelicCard id={s.relicOffer} index={1} />}
           </div>
           <div className="mt-3 h-2 rounded-full bg-black border border-gold-600/70 overflow-hidden">
             <div className="h-full bg-gradient-to-r from-gold-600 to-gold-300 transition-[width] duration-100" style={{ width: `${pct}%` }} />

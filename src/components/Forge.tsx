@@ -2,6 +2,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Coins, Hammer, ScrollText, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_SWORD } from '../game/data';
+import { useSettings } from '../utils/settings';
+import { EquipSlots } from './EquipUI';
+import { RpgButton } from './ui/RpgButton';
 import { ScrollAdButton } from './ScrollAdButton';
 import { BonusPanel } from './BonusPanel';
 import { forgeChance, forgeCost, swordAtkBonus } from '../game/store';
@@ -118,6 +121,7 @@ export function Forge({ s, onShake }: { s: GameState; onShake: (strong?: boolean
   };
 
   const glow = swordGlow(s.swordLevel);
+  const { fx } = useSettings();
   const res = result?.type;
 
   return (
@@ -144,6 +148,7 @@ export function Forge({ s, onShake }: { s: GameState; onShake: (strong?: boolean
 
         {/* miecz na postumencie */}
         <div className="relative w-52 h-[150px] flex items-center justify-center">
+          <div className="absolute left-full top-1/2 z-10 ml-3 -translate-y-1/2"><EquipSlots s={s} /></div>
           <div className="absolute bottom-1 w-44 h-10 rounded-[50%] border-2 border-gold-500 bg-gradient-to-b from-gold-400 via-gold-600 to-[#3a2608]" style={{ boxShadow: `0 10px 18px #000, 0 0 30px ${glow}aa, inset 0 3px 4px #fff6` }} />
           <div className="absolute bottom-4 w-32 h-6 rounded-[50%] bg-gradient-to-b from-[#2b1a0a] to-[#0a0503] border border-gold-700" style={{ boxShadow: `inset 0 0 14px ${glow}` }} />
           <motion.div
@@ -175,7 +180,7 @@ export function Forge({ s, onShake }: { s: GameState; onShake: (strong?: boolean
             </motion.div>
           )}
           <AnimatePresence>
-            {forging && (
+            {forging && fx && (
               <motion.div key="hitflash" className="absolute inset-0 rounded-full pointer-events-none"
                 initial={{ opacity: 0 }} animate={{ opacity: [0, 0.9, 0, 0.9, 0] }} exit={{ opacity: 0 }} transition={{ duration: FORGE_MS / 1000 }}
                 style={{ background: 'radial-gradient(circle,#fff 0%,#ffb347 30%,transparent 65%)' }} />
@@ -248,22 +253,18 @@ export function Forge({ s, onShake }: { s: GameState; onShake: (strong?: boolean
           {s.scrolls === 0 && <ScrollAdButton noAds={s.owned.includes('noads')} />}
         </label>
 
-        <button
-          disabled={!canClick}
-          onClick={upgrade}
-          className="btn-gold relative overflow-hidden active:translate-y-0.5 w-full h-12 shrink-0 font-display font-extrabold text-xl tracking-[0.3em]"
-        >
+        <RpgButton disabled={!canClick} onClick={upgrade} className="w-full h-12 shrink-0 text-xl tracking-[0.3em]">
           {forging ? 'KUCIE…' : 'ULEPSZ'}
-        </button>
+        </RpgButton>
       </div>
 
       {/* błyski całego ekranu */}
       <AnimatePresence>
-        {res === 'success' && (
+        {fx && res === 'success' && (
           <motion.div key={`ok${result!.n}`} className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 40%, #fff 0%, #fde68a 40%, #f59e0b00 80%)' }}
             initial={{ opacity: 0.95 }} animate={{ opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }} />
         )}
-        {res === 'fail' && (
+        {fx && res === 'fail' && (
           <motion.div key={`ko${result!.n}`} className="absolute inset-0 pointer-events-none bg-red-600 mix-blend-screen"
             initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.7 }} />
         )}

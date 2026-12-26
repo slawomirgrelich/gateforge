@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AD_DURATION_MS, registerAdUi, showRewardedAd, type AdId } from '../utils/ads';
 import { registerCheckoutUi, type Product } from '../utils/payments';
 import { playCoin } from '../utils/soundManager';
+import { RpgButton } from './ui/RpgButton';
 import { store, vibrate } from '../game/useGame';
 
 let adBusy = false;
@@ -78,8 +79,8 @@ export function ModalHost() {
             <p className="num text-2xl text-gold-300 mt-3">{checkout.price}</p>
             <p className="text-[11px] text-slate-500 mt-1">Żadna płatność nie zostanie pobrana.</p>
             <div className="flex gap-3 mt-4">
-              <button className="btn-steel flex-1 h-11 font-display font-bold active:translate-y-0.5" onClick={() => closeCheckout(false)}>Anuluj</button>
-              <button className="btn-gold flex-1 h-11 font-display font-extrabold active:translate-y-0.5" onClick={() => closeCheckout(true)}>Kup (test)</button>
+              <RpgButton variant="obsidian" className="flex-1 h-11" onClick={() => closeCheckout(false)}>Anuluj</RpgButton>
+              <RpgButton className="flex-1 h-11" onClick={() => closeCheckout(true)}>Kup (test)</RpgButton>
             </div>
           </div>
         </motion.div>

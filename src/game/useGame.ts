@@ -27,6 +27,4 @@ export function useGame() {
   return store;
 }
 
-export const vibrate = (pattern: number | number[]) => {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate(pattern);
-};
+export { vibrate } from '../utils/settings';

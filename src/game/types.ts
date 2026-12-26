@@ -32,6 +32,11 @@ export type BonusKind = 'boss' | 'crit' | 'gold' | 'speed';
 export type Rarity = 'gray' | 'blue' | 'purple' | 'gold';
 export interface Bonus { kind: BonusKind; value: number; rarity: Rarity }
 
+export type RelicId = 'blood_pact' | 'vampire' | 'double' | 'gold_curse';
+export type EquipSlot = 'helm' | 'armor' | 'ring';
+/** Przedmiot: statystyki wynikają ze slotu, rzadkości i losowego mnożnika oll (0.9–1.1). */
+export interface Item { slot: EquipSlot; rarity: Rarity; roll: number }
+
 export interface Enemy {
   name: string;
   hp: number;
@@ -72,6 +77,16 @@ export interface GameState {
   adReadyAt: Record<string, number>;
   /** Koniec mnożnika x2 złota (ms) */
   goldBoostUntil: number;
+  /** Aktywne relikty (do Prestiżu; wipe ich nie resetuje) */
+  relics: RelicId[];
+  /** Relikt oferowany w overlayu bram (null = brak) */
+  relicOffer: RelicId | null;
+  /** Założony ekwipunek (zostaje przez Prestiż) */
+  equipment: Record<EquipSlot, Item | null>;
+  /** Nieotwarte Skrzynie Łupów */
+  chests: number;
+  /** Wylosowany, jeszcze nie rozstrzygnięty przedmiot (załóż / przetop) */
+  pendingItem: Item | null;
 }
 
 export interface FloatText {

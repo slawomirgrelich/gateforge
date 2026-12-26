@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { BONUS_DEFS, RARITY_STYLE, REROLL_COST } from '../game/meta';
 import type { GameState } from '../game/types';
 import { store, vibrate } from '../game/useGame';
+import { RpgButton } from './ui/RpgButton';
 import { playForgeSuccess } from '../utils/soundManager';
 
 export function BonusPanel({ s }: { s: GameState }) {
@@ -45,13 +46,9 @@ export function BonusPanel({ s }: { s: GameState }) {
           );
         })}
       </div>
-      <button
-        onClick={reroll}
-        disabled={!can}
-        className="btn-steel mt-1.5 w-full h-9 text-sm flex items-center justify-center gap-2 font-display font-extrabold tracking-wider disabled:opacity-50 active:translate-y-0.5"
-      >
+      <RpgButton variant="obsidian" onClick={reroll} disabled={!can} className="mt-1.5 w-full h-9 text-sm tracking-wider">
         PRZELOSUJ BONUSY <span className={`num flex items-center gap-0.5 ${can ? 'text-fuchsia-300' : 'text-red-400'}`}><Sparkles size={14} />{REROLL_COST}</span>
-      </button>
+      </RpgButton>
       <AnimatePresence>
         {flash > 0 && (
           <motion.div
